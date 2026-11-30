@@ -87,6 +87,7 @@ extern "C" {
         wheel1: i32,
         ...
     ) -> *mut MyCGEvent;
+    fn CGEventSourceCounterForEventType(state: CGEventSourceStateID, event: CGEventType) -> u32;
     fn CGEventSourceKeyState(stateID: i32, key: u16) -> bool;
 }
 
@@ -109,6 +110,7 @@ enum ScrollUnit {
 /// The main struct for handling the event emitting
 pub struct Enigo {
     event_source: Option<CGEventSource>,
+    left_mouse_event_number: Option<i64>,
     double_click_interval: u32,
     last_click_time: Option<std::time::Instant>,
     multiple_click: i64,
@@ -118,6 +120,36 @@ pub struct Enigo {
 }
 
 impl Enigo {
+    // macOS uses this number to route a click across the file picker's process boundary.
+    // Down, drag and up belong to one press, independent of the double-click count.
+    fn number_left_mouse_event(&mut self, event: &CGEvent) {
+        match event.get_type() {
+            CGEventType::LeftMouseDown => {
+                let number = self.left_mouse_event_number.get_or_insert_with(|| {
+                    [
+                        CGEventType::LeftMouseDown,
+                        CGEventType::RightMouseDown,
+                        CGEventType::OtherMouseDown,
+                    ]
+                    .iter()
+                    .map(|&kind| unsafe {
+                        i64::from(CGEventSourceCounterForEventType(
+                            CGEventSourceStateID::HIDSystemState,
+                            kind,
+                        ))
+                    })
+                    .sum()
+                });
+                *number += 1;
+            }
+            CGEventType::LeftMouseDragged | CGEventType::LeftMouseUp => {}
+            _ => return,
+        }
+        if let Some(number) = self.left_mouse_event_number {
+            event.set_integer_value_field(EventField::MOUSE_EVENT_NUMBER, number);
+        }
+    }
+
     /// Set if ignore flags when posting events.
     pub fn set_ignore_flags(&mut self, ignore: bool) {
         self.ignore_flags = ignore;
@@ -189,6 +221,7 @@ impl Default for Enigo {
             } else {
                 None
             },
+            left_mouse_event_number: None,
             double_click_interval,
             multiple_click: 1,
             last_click_time: None,
@@ -303,6 +336,7 @@ impl MouseControllable for Enigo {
                 if let Some(v) = btn_value {
                     event.set_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER, v);
                 }
+                self.number_left_mouse_event(&event);
                 self.post(event, None);
             }
         }
@@ -342,6 +376,7 @@ impl MouseControllable for Enigo {
                 if let Some(v) = btn_value {
                     event.set_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER, v);
                 }
+                self.number_left_mouse_event(&event);
                 self.post(event, None);
             }
         }
@@ -574,6 +609,7 @@ impl Enigo {
                     event.set_integer_value_field(EventField::MOUSE_EVENT_DELTA_X, dx as i64);
                     event.set_integer_value_field(EventField::MOUSE_EVENT_DELTA_Y, dy as i64);
                 }
+                self.number_left_mouse_event(&event);
                 self.post(event, None);
             }
         }
@@ -917,3 +953,31 @@ fn get_map(name: &str, layout: *const u8) -> Map<char, CGKeyCode> {
     map
 }
 unsafe impl Send for Enigo {}
+
+#[cfg(test)]
+mod mouse_event_tests {
+    use super::*;
+
+    #[test]
+    fn left_press_drag_and_release_share_a_distinct_event_number() {
+        let mut enigo = Enigo::default();
+        let source = CGEventSource::new(CGEventSourceStateID::Private).unwrap();
+        let mut number = |kind| {
+            let event = CGEvent::new_mouse_event(
+                source.clone(),
+                kind,
+                CGPoint::new(0.0, 0.0),
+                CGMouseButton::Left,
+            )
+            .unwrap();
+            enigo.number_left_mouse_event(&event);
+            event.get_integer_value_field(EventField::MOUSE_EVENT_NUMBER)
+        };
+        let first = number(CGEventType::LeftMouseDown);
+        assert!(first > 0);
+        assert_eq!(number(CGEventType::LeftMouseDragged), first);
+        assert_eq!(number(CGEventType::LeftMouseUp), first);
+        assert_eq!(number(CGEventType::LeftMouseDown), first + 1);
+        assert_eq!(number(CGEventType::LeftMouseUp), first + 1);
+    }
+}
