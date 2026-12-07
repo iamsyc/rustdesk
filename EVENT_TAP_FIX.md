@@ -32,17 +32,17 @@ RustDesk already uses this recovery pattern for its privacy-mode Event Tap in
 
 ## Build
 
-The **Build macOS H264 pending-output fix** workflow builds the maintained 1.5.3
+The **Build macOS H264 pending-output fix** workflow builds the maintained 1.5.4
 client for Intel and Apple Silicon with the patched Flutter engine. It produces
 an ad-hoc signed DMG, a checksum file, and a hardware test executable for each
-architecture. The Intel DMG is named `RustDesk-H264PendingFix-1.5.3-x86_64.dmg`.
+architecture. The Intel DMG is named `RustDesk-H264PendingFix-1.5.4-x86_64.dmg`.
 
 ## Install and roll back
 
 Run:
 
 ```bash
-./scripts/install-eventtapfix-macos.sh /path/to/RustDesk-H264PendingFix-1.5.3-x86_64.dmg
+./scripts/install-eventtapfix-macos.sh /path/to/RustDesk-H264PendingFix-1.5.4-x86_64.dmg
 ```
 
 The script verifies the checksum, Intel architecture, app version, embedded

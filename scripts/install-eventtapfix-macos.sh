@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="1.5.3"
+VERSION="1.5.4"
 
 if [[ $# -ne 1 ]]; then
   echo "Usage: $0 /path/to/RustDesk-H264PendingFix-${VERSION}-x86_64.dmg" >&2
